@@ -390,9 +390,42 @@ class Converters(unittest.TestCase):
             og.main()
         check("the column order goes to stdout whitespace-separated, one line",
               stdout.getvalue().split("\n")[:2], ["maize rice", ""])
-        check("the .blocks columns are in that order, not the caller's",
+        check("with no --bed the .blocks columns keep the file's order",
               open(os.path.join(d, "out.blocks")).read().splitlines(),
               ["Zm01a\tOs01g1", "Zm01b\tOs01g1"])
+
+        def run(table, *extra):
+            out = os.path.join(d, "run.blocks")
+            sys.argv = ["orthologs2jbrowse", table, "-o", out, *extra]
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+                og.main()
+            return stdout.getvalue().strip(), open(out).read().splitlines()
+
+        for name, genes in (("rice", "Os01g1"), ("maize", "Zm01a\nZm01b")):
+            with open(os.path.join(d, f"{name}.bed"), "w") as fh:
+                fh.writelines(f"1\t{i}\t{i + 9}\t{g}\n" for i, g in enumerate(genes.split()))
+        beds = ["--bed", f"rice={d}/rice.bed", "--bed", f"maize={d}/maize.bed"]
+        check("the --bed columns come first, in argument order",
+              run(src, *beds), ("rice maize", ["Os01g1\tZm01a", "Os01g1\tZm01b"]))
+
+        n0 = os.path.join(d, "N0.tsv")
+        with open(n0, "w") as fh:
+            fh.write("HOG\tOG\tGene Tree Parent Clade\tmaize.fa\trice.fa\n"
+                     "N0.HOG0000000\tOG0000000\tn0\tZm01a, Zm01b\tOs01g1\n")
+        check("an N0.tsv drops its three id columns",
+              run(n0, *beds), ("rice maize", ["Os01g1\tZm01a", "Os01g1\tZm01b"]))
+
+        paint = os.path.join(d, "groups.tsv")
+        with open(paint, "w") as fh:
+            fh.write("# gene\tgroup\tcolor\nZm01b\tB\t#1f77b4\nOs01g1\tA\n")
+        check("--paint adds the group and color of the row's first named gene",
+              run(src, *beds, "--paint", paint)[1],
+              ["Os01g1\tZm01a\tA\t.", "Os01g1\tZm01b\tA\t."])
+        check("a row whose genes the table does not name is painted '.'",
+              og.paint_columns(["x", "Zm01b"], og.read_paint(paint)) +
+              og.paint_columns(["x", "y"], og.read_paint(paint)),
+              ["B", "#1f77b4", ".", "."])
 
     def test_mcscanx_end_to_end(self):
         check = self.check

@@ -3,9 +3,18 @@ JBrowse loads as an N-genome synteny track.
 
 Orthogroups.tsv is already one row per orthogroup and one column per genome. It
 needs the header and the leading `Orthogroup` id column dropped, each cell
-reduced to a gene id, and an empty cell marked `.`. The header row is the column
-order, so `blockAssemblies` is read off the file rather than reconstructed from
-the order the proteomes were passed to OrthoFinder.
+reduced to a gene id, and an empty cell marked `.`. OrthoFinder 3's
+`MCL_Orthogroups.tsv` (what `-og` writes) has the same shape, and so does 2.5's
+`Phylogenetic_Hierarchical_Orthogroups/N0.tsv` once its three id columns (HOG,
+OG, gene tree clade) are dropped. 2.5 recommends N0.tsv over its own
+Orthogroups.tsv; from 3.1 a full run's Orthogroups.tsv holds those orthogroups.
+
+**Columns come out in `--bed` order.** OrthoFinder orders its columns by
+proteome file name, so durum, emmer, tauschii, urartu, wheat however the genomes
+were listed. The table is written with the `--bed` columns first, in the order
+the arguments give, then any column without one in the file's order, so
+`blockAssemblies` and `bedLocations` are the list the caller already wrote. The
+order is also printed on stdout.
 
 **A duplicated gene becomes several rows, not one arbitrary choice.** A cell
 holds every gene of that genome in the orthogroup, and a link is one gene to one
@@ -29,6 +38,14 @@ however many rows name it, which is where that is settled.
 
 `--pick single` empties any multi-gene cell instead, for a strictly one-to-one
 table; `--pick first` is the arbitrary choice, if you want the coverage.
+
+`--paint FILE` adds two columns after the gene columns, a group and a color,
+from a tab-separated gene-to-group table (gene id, group, and optionally a CSS
+color; `#` lines are comments). A row takes the group of its first gene, in
+column order, that the table names, and `.` where none is named or the table
+gives no color. Name the two columns in the track's `attributeColumns`, such as
+`["muller", "color"]`, and the synteny view colors by the first with the
+second's colors.
 
 `--homology A:B=FILE` also writes every A-B gene pair an orthogroup holds, the
 product of the two cells rather than the index-paired rows, as MCScanX_h's
@@ -55,7 +72,7 @@ Requires: python3 only.
 Usage:
   orthologs2jbrowse orthofinder Orthogroups.tsv -o rice.blocks \\
       [--assembly rice.pep=rice] [--bed rice=rice.bed] [--pick single] \\
-      [--homology rice:maize=rice.maize.homology]
+      [--homology rice:maize=rice.maize.homology] [--paint groups.tsv]
 """
 
 import argparse
@@ -96,6 +113,38 @@ def read_bed_names(path):
                     names.setdefault(ORTHOFINDER_UNSAFE.sub("_", name), name)
                     names[name] = name
     return names
+
+
+def id_columns(header):
+    """How many leading columns name the orthogroup rather than a genome:
+    `Orthogroup` in Orthogroups.tsv, `HOG OG Gene Tree Parent Clade` in N0.tsv."""
+    return 3 if header[:1] == ["HOG"] else 1
+
+
+def column_order(columns, bed_files):
+    """Indices into the file's columns: the --bed columns in argument order,
+    then the rest as the file has them."""
+    first = [columns.index(name) for name in bed_files]
+    return first + [i for i in range(len(columns)) if i not in first]
+
+
+def read_paint(path):
+    """{gene id, as written and as OrthoFinder spells it: (group, color)}."""
+    groups = {}
+    with opener(path) as fh:
+        for line in fh:
+            fields = [f.strip() for f in line.rstrip("\r\n").split("\t")]
+            if (len(fields) > 1 and fields[0] and fields[1]
+                    and not fields[0].startswith("#")):
+                value = (fields[1], fields[2] if len(fields) > 2 and fields[2] else ".")
+                groups.setdefault(ORTHOFINDER_UNSAFE.sub("_", fields[0]), value)
+                groups[fields[0]] = value
+    return groups
+
+
+def paint_columns(row, groups):
+    """[group, color] of the row's first gene the table names."""
+    return list(next((groups[g] for g in row if g in groups), (".", ".")))
 
 
 def column_names(header, assemblies):
@@ -146,7 +195,8 @@ def homology_pairs(cells, pairs, max_copies, beds):
             for a, b in pairs}
 
 
-def build_rows(lines, columns, pick, beds, max_copies, pairs=()):
+def build_rows(lines, columns, pick, beds, max_copies, pairs=(), order=None,
+               lead=1):
     """([row, ...], seen, resolved, counts) from an Orthogroups.tsv body.
 
     `seen` and `resolved` are per column and hold DISTINCT gene ids: the ids the
@@ -162,8 +212,9 @@ def build_rows(lines, columns, pick, beds, max_copies, pairs=()):
     for line in lines:
         # padded AND truncated to the header's width: `beds` has one entry per
         # column, so a stray cell on a wider row indexes past the end of it
-        cells = line.rstrip("\n").split("\t")[1:]
-        cells = (cells + [""] * len(columns))[: len(columns)]
+        cells = line.rstrip("\n").split("\t")[lead:]
+        cells = [cells[i] if i < len(cells) else ""
+                 for i in (order or range(len(columns)))]
         counts["orthogroups"] += 1
         for i, cell in enumerate(cells):
             for gene in (g.strip() for g in cell.split(",")):
@@ -218,6 +269,9 @@ def main():
     p.add_argument("--homology", action="append", default=[], metavar="A:B=FILE",
                    help="also write every A-B gene pair within an orthogroup to "
                         "FILE, as MCScanX_h input")
+    p.add_argument("--paint", metavar="FILE",
+                   help="gene id, group and optional color per line; adds a "
+                        "group column and a color column to each row")
     p.add_argument("--max-copies", type=int, default=4, metavar="N",
                    help="a cell with more genes than this is a gene family, "
                         "and contributes nothing; 0 keeps every cell")
@@ -226,15 +280,19 @@ def main():
     assemblies = parse_kv(args.assembly, "assembly")
     bed_files = parse_kv(args.bed, "bed")
     with opener(args.orthogroups) as fh:
-        header = fh.readline().rstrip("\n").split("\t")[1:]
+        full_header = fh.readline().rstrip("\n").split("\t")
+        lead = id_columns(full_header)
+        header = full_header[lead:]
         known = set(column_names(header, {})) | {h.strip() for h in header}
         for name in assemblies:
             if name not in known:
                 sys.exit(f"--assembly {name!r} is not one of the columns {sorted(known)}")
-        columns = column_names(header, assemblies)
+        file_columns = column_names(header, assemblies)
         for name in bed_files:
-            if name not in columns:
-                sys.exit(f"--bed {name!r} is not one of the columns {columns}")
+            if name not in file_columns:
+                sys.exit(f"--bed {name!r} is not one of the columns {file_columns}")
+        order = column_order(file_columns, bed_files)
+        columns = [file_columns[i] for i in order]
         homology_files = {}
         for key, path in parse_kv(args.homology, "homology").items():
             a, _, b = key.partition(":")
@@ -245,7 +303,8 @@ def main():
                 for c in columns]
         # the header is already consumed, so the rest of the handle is the body
         rows, seen, resolved, counts, homology = build_rows(
-            fh, columns, args.pick, beds, args.max_copies, homology_files)
+            fh, columns, args.pick, beds, args.max_copies, homology_files, order,
+            lead)
 
     placed, dead = report_columns(columns, bed_files, seen, resolved)
     if dead:
@@ -258,8 +317,10 @@ def main():
                  f"other columns resolve, so the track loads and only this "
                  f"genome's bands are empty.")
 
+    groups = read_paint(args.paint) if args.paint else None
+    out_rows = rows if groups is None else [r + paint_columns(r, groups) for r in rows]
     with open(args.out, "w") as fh:
-        fh.writelines("\t".join(r) + "\n" for r in rows)
+        fh.writelines("\t".join(r) + "\n" for r in out_rows)
     for pair, path in homology_files.items():
         with open(path, "w") as fh:
             fh.writelines(f"{x}\t{y}\n" for x, y in homology[pair])
@@ -273,9 +334,13 @@ def main():
           f"orthogroups, {counts['expanded']} of which hold a duplicated gene "
           f"and became several rows{families}\ngenes placed per column:\n{placed}\n"
           f"blockAssemblies: {columns}", file=sys.stderr)
-    # The one line on stdout: the resolved column order, for a caller building a
-    # blockAssemblies/bedLocations list to capture instead of assuming its own
-    # proteome order matches this file's columns.
+    if groups is not None:
+        painted = sum(r[len(columns)] != "." for r in out_rows)
+        print(f"painted {painted}/{len(out_rows)} rows from {args.paint}; name the "
+              f"two added columns in attributeColumns, e.g. [\"group\", \"color\"]",
+              file=sys.stderr)
+    # The one line on stdout: the column order, the --bed order first, for a
+    # caller building blockAssemblies/bedLocations.
     print(" ".join(columns))
 
 
