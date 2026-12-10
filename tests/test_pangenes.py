@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import tempfile
 import unittest
@@ -38,6 +40,52 @@ class Pangenes(unittest.TestCase):
     def read(self, tmp, name):
         with open(os.path.join(tmp, name)) as fh:
             return [line.rstrip("\n").split("\t") for line in fh]
+
+    def write(self, tmp, name, lines):
+        path = os.path.join(tmp, f"{name}.gff3")
+        with open(path, "w") as fh:
+            fh.write("\n".join(lines) + "\n")
+        return path
+
+    def refused(self, argv):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
+            pg.main(argv)
+        self.assertEqual(raised.exception.code, 2)
+        return err.getvalue()
+
+    def test_bad_arguments_stop_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            col = self.write(tmp, "col", GFFS["col"])
+            out = os.path.join(tmp, "pan.blocks")
+            with self.subTest("an argument without ="):
+                self.assertIn("NAME=GFF3", self.refused(["--anchor", "col", "-o", out, col]))
+            with self.subTest("a NAME given twice"):
+                self.assertIn("given twice", self.refused(
+                    ["--anchor", "col", "-o", out, f"col={col}", f"col={col}"]))
+            with self.subTest("a GFF3 that does not exist"):
+                self.assertIn("no such file", self.refused(
+                    ["--anchor", "col", "-o", out, f"col={col}", "ler=nope.gff3"]))
+
+    def test_a_genome_with_no_gff_warns_and_is_left_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            col = self.write(tmp, "col", GFFS["col"])
+            cvi = self.write(tmp, "cvi", GFFS["cvi"])
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                pg.main(["--anchor", "col", "-o", os.path.join(tmp, "pan.blocks"),
+                         "--out-dir", tmp, f"col={col}", "ler=", f"cvi={cvi}"])
+            self.assertIn("ler= names no GFF3", err.getvalue())
+            self.assertFalse(os.path.exists(os.path.join(tmp, "ler.bed")))
+            self.assertEqual(self.read(tmp, "pan.blocks")[0], ["g1", "g1", "2", "core"])
+
+    def test_an_id_at_two_loci_of_one_genome_stops_the_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            col = self.write(tmp, "col", [*GFFS["col"], "c_Chr2\tx\tgene\t11\t90\t.\t+\t.\tID=g1"])
+            ler = self.write(tmp, "ler", GFFS["ler"])
+            msg = self.refused(["--anchor", "col", "-o", os.path.join(tmp, "pan.blocks"),
+                                "--out-dir", tmp, f"col={col}", f"ler={ler}"])
+            self.assertIn("g1 at c_Chr1:101-200, c_Chr2:11-90", msg)
 
     def test_classes_by_genome_count(self):
         self.assertEqual([pg.pangene_class(n, 3) for n in (3, 2, 1)],

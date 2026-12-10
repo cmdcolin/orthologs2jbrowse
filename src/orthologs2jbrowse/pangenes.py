@@ -8,14 +8,19 @@ whose annotation gives it the same id (`--key`, the gene's `ID=` by default),
 as a harmonized pan-genome annotation does, or one annotation lifted onto each
 assembly by Liftoff. Nothing is aligned: the ids are the join.
 
-A pan-gene's presence is the number of genomes carrying it. It is core in
+A pan-gene's presence is the number of genomes carrying it. An id names one
+locus per genome, so an id at two loci of one genome stops the run.
+
+A NAME= with no path warns and leaves that genome out. It is core in
 every genome, private in one, and dispensable in between.
 
 Writes, beside the table:
 
-- the `.blocks` table, a row per pan-gene and a column per genome (`.` where
-  the genome lacks it), then the presence and class columns, which the track's
-  `attributeColumns` names `presence` and `pangene`
+- the `.blocks` table, a row per pan-gene two or more genomes share and a
+  column per genome (`.` where the genome lacks it), then the presence and
+  class columns, which the track's `attributeColumns` names `presence` and
+  `pangene`; a private gene links no two genomes, so it has no row, and keeps
+  its class in the GFF3 and the matrix
 - NAME.bed for each genome, placing its genes by id
 - NAME.pangenes.gff3 for each genome, its GFF3 with `presence=` and `pangene=`
   added to each gene, so a gene track or the multi-way lanes color by class
@@ -37,14 +42,41 @@ CLASSES = ('core', 'dispensable', 'private')
 
 def read_genes(path, key, gene_types):
     genes = {}
+    repeated = {}
     with open_text(path) as fh:
         for line in fh:
             f = line.rstrip('\n').split('\t')
             if line[0] != '#' and len(f) >= 9 and f[2] in gene_types:
                 gid = attr(f[8], key)
-                if gid and gid not in genes:
-                    genes[gid] = (f[0], int(f[3]) - 1, int(f[4]), f[6])
-    return genes
+                place = (f[0], int(f[3]) - 1, int(f[4]), f[6])
+                if gid in genes:
+                    repeated.setdefault(gid, [genes[gid]]).append(place)
+                elif gid:
+                    genes[gid] = place
+    return genes, repeated
+
+
+def locus(place):
+    ref, start, end, _ = place
+    return f'{ref}:{start + 1}-{end}'
+
+
+def parse_genomes(p, specs):
+    paths = {}
+    for spec in specs:
+        if '=' not in spec:
+            p.error(f'{spec}: a genome is NAME=GFF3')
+        name, path = spec.split('=', 1)
+        if not name:
+            p.error(f'{spec}: a genome needs a NAME before the =')
+        if name in paths:
+            p.error(f'{name}= is given twice')
+        if not path:
+            sys.stderr.write(f'warning: {name}= names no GFF3; left out\n')
+        elif not os.path.exists(path):
+            p.error(f'{name}: no such file {path}')
+        paths[name] = path
+    return {name: path for name, path in paths.items() if path}
 
 
 def pangene_class(presence, genomes):
@@ -126,13 +158,20 @@ def main(argv=None):
                    help="feature types that are genes, repeatable; default 'gene'")
     a = p.parse_args(argv)
     gene_types = set(a.gene_types or ['gene'])
-    paths = dict(g.split('=', 1) for g in a.genomes)
+    paths = parse_genomes(p, a.genomes)
     if a.anchor not in paths:
-        p.error(f'--anchor {a.anchor} is none of the genomes')
-    columns = {name: read_genes(path, a.key, gene_types) for name, path in paths.items()}
-    for name, genes in columns.items():
+        p.error(f'--anchor {a.anchor} is none of the genomes with a GFF3')
+    columns = {}
+    for name, path in paths.items():
+        genes, repeated = read_genes(path, a.key, gene_types)
+        if repeated:
+            gid, places = next(iter(repeated.items()))
+            p.error(f'{name}: {len(repeated)} {a.key} value(s) name more than one locus, '
+                    f'{gid} at {", ".join(map(locus, places))}; a .blocks cell and its BED '
+                    f'line place one locus per genome, so give each copy its own {a.key}')
         if not genes:
             p.error(f'{name}: no {"/".join(sorted(gene_types))} feature has a {a.key}= attribute')
+        columns[name] = genes
     counts = presence_of(columns)
     os.makedirs(a.out_dir, exist_ok=True)
     write_tsv(a.out, blocks_rows(columns, a.anchor, counts))
