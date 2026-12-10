@@ -11,6 +11,7 @@ COMMANDS = {
     "compara": "Ensembl Compara homology TSV to pairwise .blocks with its measurements",
     "symbols": "GFF3 files joined on gene symbol to a .blocks table",
     "kaks": "dN and dS per gene pair, to color a table by selection (needs biopython)",
+    "pangenes": "GFF3 files sharing gene ids to a .blocks table, core/dispensable/private per gene",
 }
 
 
