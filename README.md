@@ -30,6 +30,10 @@ lists its arguments.
   ([guide](https://jbrowse.org/jb2/docs/config_guides/synteny_track/))
 - `symbols`: GFF3 files, joined on gene symbol, with no alignment
   ([tutorial](https://jbrowse.org/jb2/docs/tutorials/primate_orthologs_synteny/))
+- `pangenes`: GFF3 files whose genes share ids (a harmonized pan-genome
+  annotation, or one annotation lifted onto each assembly), with each gene
+  core, dispensable or private and a presence/absence matrix
+  ([tutorial](https://jbrowse.org/jb2/docs/tutorials/pangenome_arabidopsis_genes/))
 - `kaks`: dN and dS for each gene pair, to color a table by selection
   ([tutorial](https://jbrowse.org/jb2/docs/tutorials/selection_pressure/))
 
