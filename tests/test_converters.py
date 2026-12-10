@@ -418,14 +418,18 @@ class Converters(unittest.TestCase):
 
         paint = os.path.join(d, "groups.tsv")
         with open(paint, "w") as fh:
-            fh.write("# gene\tgroup\tcolor\nZm01b\tB\t#1f77b4\nOs01g1\tA\n")
-        check("--paint adds the group and color of the row's first named gene",
+            fh.write("# gene\tgroup\tcolor\nZm01b\tB\t#1f77b4\nOs01g1\tA\n"
+                     "E(spl)m2\tC\t#2ca02c\nmpka1_1\tD\n")
+        check("--paint adds the anchor gene's group and color to every row",
               run(src, *beds, "--paint", paint)[1],
               ["Os01g1\tZm01a\tA\t.", "Os01g1\tZm01b\tA\t."])
-        check("a row whose genes the table does not name is painted '.'",
-              og.paint_columns(["x", "Zm01b"], og.read_paint(paint)) +
-              og.paint_columns(["x", "y"], og.read_paint(paint)),
-              ["B", "#1f77b4", ".", "."])
+        groups = og.read_paint(paint)
+        check("only the anchor column paints a row, '.' when it is unnamed",
+              og.paint_columns(["x", "Zm01b"], groups) + og.paint_columns([".", "Zm01b"], groups),
+              [".", ".", ".", "."])
+        check("an id matches as written or as OrthoFinder spells it, either side",
+              og.paint_columns(["E_spl_m2", "x"], groups) + og.paint_columns(["mpka1;1", "x"], groups),
+              ["C", "#2ca02c", "D", "."])
 
     def test_mcscanx_end_to_end(self):
         check = self.check

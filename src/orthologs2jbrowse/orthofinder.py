@@ -41,11 +41,13 @@ table; `--pick first` is the arbitrary choice, if you want the coverage.
 
 `--paint FILE` adds two columns after the gene columns, a group and a color,
 from a tab-separated gene-to-group table (gene id, group, and optionally a CSS
-color; `#` lines are comments). A row takes the group of its first gene, in
-column order, that the table names, and `.` where none is named or the table
-gives no color. Name the two columns in the track's `attributeColumns`, such as
-`["muller", "color"]`, and the synteny view colors by the first with the
-second's colors.
+color; `#` lines are comments). A row takes the group of its anchor gene, the
+one in the first column (the first `--bed` genome), so every row an orthogroup
+expands into says the same thing; a row whose anchor gene the table does not
+name, or has no anchor gene, gets `.`, as does a group the table gives no
+color. An id matches as written or as OrthoFinder spells it, on either side.
+Name the two columns in the track's `attributeColumns`, such as `["muller",
+"color"]`, and the synteny view colors by the first with the second's colors.
 
 `--homology A:B=FILE` also writes every A-B gene pair an orthogroup holds, the
 product of the two cells rather than the index-paired rows, as MCScanX_h's
@@ -143,8 +145,10 @@ def read_paint(path):
 
 
 def paint_columns(row, groups):
-    """[group, color] of the row's first gene the table names."""
-    return list(next((groups[g] for g in row if g in groups), (".", ".")))
+    """[group, color] of the row's anchor gene, the first column's."""
+    anchor = row[0]
+    return list(groups.get(anchor) or groups.get(ORTHOFINDER_UNSAFE.sub("_", anchor))
+                or (".", "."))
 
 
 def column_names(header, assemblies):
