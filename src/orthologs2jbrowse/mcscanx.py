@@ -38,8 +38,9 @@ Usage:
   orthologs2jbrowse mcscanx --gff xyz.gff --collinearity xyz.collinearity \\
       --species vv=grape --species pp=peach [--species tc=cacao] [--outdir DIR]
 
-Writes one <name>.bed per genome (<name>.<tag>.bed for a name two tags share), plus <sp1>.<sp2>.anchors and
-<sp1>.<sp2>.anchors.simple for one or two genomes, or <sp1>.blocks for more.
+Writes one <name>.bed per genome (<name>.<tag>.bed for a name two tags
+share), plus <sp1>.<sp2>.anchors and <sp1>.<sp2>.anchors.simple for one or
+two genomes, or <sp1>.blocks for more.
 
 `--paf FILE` with two genomes also writes each block as one PAF line spanning
 its genes, named PanSN-style (`grape#1#chr1`), with `--chrom-sizes` giving the
