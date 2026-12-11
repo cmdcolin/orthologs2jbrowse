@@ -38,7 +38,7 @@ Usage:
   orthologs2jbrowse mcscanx --gff xyz.gff --collinearity xyz.collinearity \\
       --species vv=grape --species pp=peach [--species tc=cacao] [--outdir DIR]
 
-Writes one <name>.bed per genome, plus <sp1>.<sp2>.anchors and
+Writes one <name>.bed per genome (<name>.<tag>.bed for a name two tags share), plus <sp1>.<sp2>.anchors and
 <sp1>.<sp2>.anchors.simple for one or two genomes, or <sp1>.blocks for more.
 
 `--paf FILE` with two genomes also writes each block as one PAF line spanning
@@ -352,7 +352,10 @@ def main():
 
     genes = read_mcscanx_gff(args.gff)
     os.makedirs(args.outdir, exist_ok=True)
-    for tag, name in zip(tags, names):
+    shared = {n for n in names if names.count(n) > 1}
+    beds = [os.path.join(args.outdir, f"{name}.{tag}.bed" if name in shared else f"{name}.bed")
+            for tag, name in zip(tags, names)]
+    for tag, name, bed in zip(tags, names, beds):
         rows = bed_rows(genes, tag, strands.get(name, {}), args.keep_chr_tag,
                         prefixes.get(name, ""))
         if not rows:
@@ -364,11 +367,11 @@ def main():
                          f"are not in {fais[name]}: {', '.join(missing[:5])}\n"
                          f"the assembly has: {', '.join(have[:5])}\n"
                          f"adjust with --chr-prefix {name}=... or --keep-chr-tag")
-        with open(os.path.join(args.outdir, f"{name}.bed"), "w") as fh:
+        with open(bed, "w") as fh:
             fh.writelines("\t".join(str(x) for x in r) + "\n" for r in rows)
 
     blocks = read_collinearity(args.collinearity)
-    written = [os.path.join(args.outdir, f"{n}.bed") for n in names]
+    written = list(beds)
     trailer = ""
     if len(names) > 2:
         rows, counts = build_table(blocks, genes, tags, args.blocks_score)

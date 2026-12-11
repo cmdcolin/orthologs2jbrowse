@@ -494,6 +494,12 @@ class Converters(unittest.TestCase):
               lines("pair", "grape.peach.anchors.simple"),
               ["VIT_g001\tVIT_g003\tPrupe_g001\tPrupe_g003\t3\t+"])
 
+        run_mcx("--species", "vv=grape", "--species", "pp=grape", "--outdir",
+                os.path.join(d, "shared"))
+        check("two tags naming one assembly each get their own BED",
+              [lines("shared", f"grape.{tag}.bed")[0].split("\t")[3] for tag in ("vv", "pp")],
+              ["VIT_g001", "Prupe_g001"])
+
         # one --species keeps exactly what the two-genome case threw away
         run_mcx("--species", "vv=grape", "--outdir", os.path.join(d, "self"))
         check("a self-alignment run keeps the same-genome block and drops the rest",
