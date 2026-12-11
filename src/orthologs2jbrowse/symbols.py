@@ -71,7 +71,7 @@ def open_text(path):
 
 
 def attr(attrs, key):
-    m = re.search(rf'(?:^|;){key}=([^;]*)', attrs)
+    m = re.search(rf'(?:^|;){re.escape(key)}=([^;]*)', attrs)
     return m.group(1) if m else None
 
 

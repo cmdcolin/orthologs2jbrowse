@@ -87,6 +87,15 @@ class Pangenes(unittest.TestCase):
                                 "--out-dir", tmp, f"col={col}", f"ler={ler}"])
             self.assertIn("g1 at c_Chr1:101-200, c_Chr2:11-90", msg)
 
+    def test_a_key_is_matched_literally(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            col = self.write(tmp, "col", ["c_Chr1\tx\tgene\t101\t200\t.\t+\t.\tgene_id=wrong;gene.id=g1"])
+            ler = self.write(tmp, "ler", ["l_Chr1\tx\tgene\t111\t210\t.\t+\t.\tgene.id=g1;gene_id=other"])
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                pg.main(["--anchor", "col", "--key", "gene.id", "-o", os.path.join(tmp, "pan.blocks"),
+                         "--out-dir", tmp, f"col={col}", f"ler={ler}"])
+            self.assertEqual(self.read(tmp, "pan.blocks"), [["g1", "g1", "2", "core"]])
+
     def test_classes_by_genome_count(self):
         self.assertEqual([pg.pangene_class(n, 3) for n in (3, 2, 1)],
                          ["core", "dispensable", "private"])
