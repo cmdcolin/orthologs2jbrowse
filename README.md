@@ -43,3 +43,7 @@ For example:
 orthologs2jbrowse orthofinder Orthogroups.tsv -o genomes.blocks \
   --bed rice=rice.bed --bed maize=maize.bed
 ```
+
+`mcscanx --paf` writes a PAF of PanSN names, which `PAFAdapter` reads in
+JBrowse 2 after v5.0.0-beta.25 (or a build of main); a track over one pair sets
+`assemblyNameToPanSN`. Earlier releases name `MultiGenomePAFAdapter` instead.

@@ -44,8 +44,10 @@ two genomes, or <sp1>.blocks for more.
 
 `--paf FILE` with two genomes also writes each block as one PAF line spanning
 its genes, named PanSN-style (`grape#1#chr1`), with `--chrom-sizes` giving the
-sequence lengths. Several pairs' files concatenated are one file
-MultiGenomePAFAdapter reads for every band of a stack, in any row order.
+sequence lengths. Several pairs' files concatenated are one file PAFAdapter
+reads for every band of a stack, in any row order. A track over one pair's file
+lists two assemblies, which PAFAdapter reads by column unless the adapter sets
+`assemblyNameToPanSN`, e.g. `{"grape": "grape", "peach": "peach"}`.
 
 `--drop-overlapped-blocks` thins the blocks before anything is written: densest
 first, a block is kept unless more than half its span on either genome lies

@@ -54,7 +54,7 @@ class Converters(unittest.TestCase):
         check("convert_blocks drops a pair on an unlisted genome",
               mcx.convert_blocks([("+", [("a1", "zz9", 5)])], mcx_genes, mcx_tags)[1],
               {"kept": 0, "skipped": 1, "unknown": 1})
-        # MultiGenomePAFAdapter finds each side's assembly by the PanSN prefix, so the
+        # PAFAdapter finds each side's assembly by the PanSN prefix, so the
         # tag has to come off the refName and the genome name has to go on
         check("paf_rows spans each side's genes under a PanSN name",
               mcx.paf_rows(converted[:1], mcx_genes, mcx_tags, ["grape", "peach"],
