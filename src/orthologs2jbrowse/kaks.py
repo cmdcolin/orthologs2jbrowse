@@ -131,7 +131,9 @@ def read_cds(path, key="gene", strip_version=False):
                     name = name.rsplit(".", 1)[0]
                 seq = []
             else:
-                seq.append(line.strip())
+                # a CDS cut from a soft-masked genome is lowercase in its
+                # repeats, and the NG86 codon table knows uppercase alone
+                seq.append(line.strip().upper())
     flush()
     return best
 
