@@ -529,6 +529,12 @@ class Converters(unittest.TestCase):
             check("--fai rejects a BED refName the assembly lacks",
                   "not in" in str(e) and "Pp01" in str(e), True)
 
+        # a misspelled --chrom-sizes name would write the PAF with length 0
+        with self.assertRaises(SystemExit):
+            run_mcx("--species", "vv=grape", "--species", "pp=peach",
+                    "--paf", os.path.join(d, "typo.paf"),
+                    "--chrom-sizes", "peech=" + fai, "--outdir", os.path.join(d, "typo"))
+
         # a tag that prefixes another silently files that genome's genes under the first
         try:
             run_mcx("--species", "v=grape", "--species", "vv=peach",

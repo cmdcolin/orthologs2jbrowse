@@ -349,7 +349,8 @@ def main():
     fais = parse_kv(args.fai, "fai")
     strands = {n: read_gff3_strands(f)
                for n, f in parse_kv(args.strand_gff3, "strand-gff3").items()}
-    for name in list(prefixes) + list(strands) + list(fais):
+    chrom_sizes = parse_kv(args.chrom_sizes, "chrom-sizes")
+    for name in [*prefixes, *strands, *fais, *chrom_sizes]:
         if name not in names:
             sys.exit(f"{name!r} is not one of the --species names {names}")
 
@@ -403,8 +404,7 @@ def main():
                 simple.write("\t".join(simple_row) + "\n")
         written += [f"{stem}.anchors", f"{stem}.anchors.simple"]
         if args.paf:
-            sizes = {n: read_sizes(f)
-                     for n, f in parse_kv(args.chrom_sizes, "chrom-sizes").items()}
+            sizes = {n: read_sizes(f) for n, f in chrom_sizes.items()}
 
             def refname(chrom, tag, name):
                 return prefixes.get(name, "") + (
