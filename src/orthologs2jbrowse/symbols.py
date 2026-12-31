@@ -48,8 +48,8 @@ takes the first copy along the gene, and `--pick single` empties any multi-copy
 cell for a strictly one-to-one table. `orthologs2jbrowse orthofinder` spells the same
 three over OrthoFinder's cells.
 
-The column order printed on stdout is what the JBrowse track's blockAssemblies
-and bedLocations have to list, in that order.
+The column order printed on stdout is the order the JBrowse track's
+genomeColumns has to list the genomes in, each with its BED.
 """
 import argparse
 import gzip

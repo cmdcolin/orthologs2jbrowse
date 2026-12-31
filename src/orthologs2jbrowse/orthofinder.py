@@ -13,8 +13,8 @@ Orthogroups.tsv; from 3.1 a full run's Orthogroups.tsv holds those orthogroups.
 proteome file name, so durum, emmer, tauschii, urartu, wheat however the genomes
 were listed. The table is written with the `--bed` columns first, in the order
 the arguments give, then any column without one in the file's order, so
-`blockAssemblies` and `bedLocations` are the list the caller already wrote. The
-order is also printed on stdout.
+the track's `genomeColumns` is the list the caller already wrote. The order is
+also printed on stdout.
 
 **A duplicated gene becomes several rows, not one arbitrary choice.** A cell
 holds every gene of that genome in the orthogroup, and a link is one gene to one
@@ -346,14 +346,14 @@ def main():
     print(f"wrote {args.out}: {len(rows)} rows from {counts['orthogroups']} "
           f"orthogroups, {counts['expanded']} of which hold a duplicated gene "
           f"and became several rows{families}\ngenes placed per column:\n{placed}\n"
-          f"blockAssemblies: {columns}", file=sys.stderr)
+          f"genomeColumns, in order: {columns}", file=sys.stderr)
     if groups is not None:
         painted = sum(r[len(columns)] != "." for r in out_rows)
         print(f"painted {painted}/{len(out_rows)} rows from {args.paint}; name the "
               f"two added columns in attributeColumns, e.g. [\"group\", \"color\"]",
               file=sys.stderr)
     # The one line on stdout: the column order, the --bed order first, for a
-    # caller building blockAssemblies/bedLocations.
+    # caller building genomeColumns.
     print(" ".join(columns))
 
 

@@ -284,12 +284,6 @@ def paf_rows(converted, genes, tags, names, refname, sizes):
         for (chrom, start, end), tag, name in zip(
                 block_sides(cross, genes), tags, names):
             chrom = refname(chrom, tag, name)
-            # a 0 length reads as a measured one, so only a genome given no
-            # chrom.sizes at all gets it
-            if name in sizes and chrom not in sizes[name]:
-                sys.exit(f"{name}: the PAF's sequence {chrom!r} is not in its "
-                         f"--chrom-sizes, which has {', '.join(list(sizes[name])[:5])}\n"
-                         f"adjust with --chr-prefix {name}=... or --keep-chr-tag")
             sides.append((f"{name}#1#{chrom}", sizes.get(name, {}).get(chrom, 0),
                           start - 1, end))
         (q, qlen, qs, qe), (t, tlen, ts, te) = sides
@@ -366,6 +360,7 @@ def main():
             sys.exit(f"{name!r} is not one of the --species names {names}")
 
     genes = read_mcscanx_gff(args.gff)
+    sizes = {n: read_sizes(f) for n, f in chrom_sizes.items()}
     blocks = read_collinearity(args.collinearity)
     paired = [g for _, pairs in blocks for g1, g2, _ in pairs for g in (g1, g2)]
     if paired and not any(g in genes for g in paired):
@@ -388,6 +383,13 @@ def main():
                          f"are not in {fais[name]}: {', '.join(missing[:5])}\n"
                          f"the assembly has: {', '.join(have[:5])}\n"
                          f"adjust with --chr-prefix {name}=... or --keep-chr-tag")
+        # some missing is a chrom.sizes cut to the main chromosomes, all missing
+        # is two spellings of one name
+        if name in sizes and not any(r[0] in sizes[name] for r in rows):
+            sys.exit(f"{name}: no refName written to the BED, such as {rows[0][0]!r}, "
+                     f"is in {chrom_sizes[name]}, which has "
+                     f"{', '.join(list(sizes[name])[:5])}\n"
+                     f"adjust with --chr-prefix {name}=... or --keep-chr-tag")
         with open(bed, "w") as fh:
             fh.writelines("\t".join(str(x) for x in r) + "\n" for r in rows)
 
@@ -420,12 +422,6 @@ def main():
                 simple.write("\t".join(simple_row) + "\n")
         written += [f"{stem}.anchors", f"{stem}.anchors.simple"]
         if args.paf:
-            sizes = {n: read_sizes(f) for n, f in chrom_sizes.items()}
-            unsized = [n for n in dict.fromkeys(names) if n not in sizes]
-            if unsized:
-                trailer = (f"\nno --chrom-sizes for {', '.join(unsized)}, so the "
-                           f"PAF gives its sequence lengths as 0")
-
             def refname(chrom, tag, name):
                 return prefixes.get(name, "") + (
                     chrom if args.keep_chr_tag else chrom[len(tag):])
@@ -434,6 +430,11 @@ def main():
             with open(args.paf, "w") as fh:
                 fh.writelines("\t".join(map(str, r)) + "\n" for r in rows)
             written.append(args.paf)
+            unsized = sorted({seq for r in rows for seq, length in ((r[0], r[1]), (r[5], r[6]))
+                              if not length})
+            if unsized:
+                trailer = (f"\n{len(unsized)} PAF sequences have length 0, in no "
+                           f"--chrom-sizes: {', '.join(unsized[:5])}")
         summary = (f"{counts['kept']} blocks kept, {counts['skipped']} blocks "
                    f"not joining {' and '.join(dict.fromkeys(names))} skipped")
         if args.drop_overlapped_blocks:

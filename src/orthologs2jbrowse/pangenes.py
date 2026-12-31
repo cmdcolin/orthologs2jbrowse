@@ -28,8 +28,8 @@ Writes, beside the table:
   line per genome with a `sample` and a `state` of present or absent, the rows
   of a presence/absence matrix
 
-The column order printed on stdout is what the JBrowse track's blockAssemblies
-and bedLocations have to list, in that order.
+The column order printed on stdout is the order the JBrowse track's
+genomeColumns has to list the genomes in, each with its BED.
 """
 import argparse
 import os

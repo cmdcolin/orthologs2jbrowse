@@ -124,14 +124,28 @@ class BadInput(unittest.TestCase):
         bad = self.write("bad.sizes", "chr1\t5000\n")
         failed, _, _ = self.mcscanx("--paf", paf, "--chrom-sizes", f"grape={good}",
                                     "--chrom-sizes", f"peach={bad}")
-        self.assertIn("peach: the PAF's sequence '1' is not in its --chrom-sizes", failed)
+        self.assertIn("peach: no refName written to the BED, such as '1'", failed)
         self.assertFalse(os.path.exists(paf))
 
         failed, _, err = self.mcscanx("--paf", paf, "--chrom-sizes", f"grape={good}")
         self.assertIsNone(failed)
-        self.assertIn("no --chrom-sizes for peach", err)
+        self.assertIn("1 PAF sequences have length 0, in no --chrom-sizes: peach#1#1", err)
         row = self.read("o.paf")[0].split("\t")
         self.assertEqual((row[1], row[6]), ("5000", "0"))
+
+    def test_mcscanx_paf_keeps_blocks_off_a_chrom_sizes_cut_to_the_main_chromosomes(self):
+        gff = self.write("cut.gff", "vv1\tg1\t100\t200\nvvUn\tg2\t300\t400\npp1\tp1\t100\t200\n")
+        coll = self.write("cut.collinearity", "".join(
+            f"## Alignment {i}: N=1 vv&pp plus\n  {i}-  0:\tg{i + 1}\tp1\t  1e-30\n" for i in (0, 1)))
+        sizes = self.write("cut.sizes", "1\t5000\n")
+        failed, _, err = self.run_main(
+            mcscanx, "--gff", gff, "--collinearity", coll, "--species", "vv=grape",
+            "--species", "pp=peach", "--outdir", self.dir, "--paf", self.path("cut.paf"),
+            "--chrom-sizes", f"grape={sizes}", "--chrom-sizes", f"peach={sizes}")
+        self.assertIsNone(failed)
+        self.assertEqual([r.split("\t")[:2] for r in self.read("cut.paf")],
+                         [["grape#1#1", "5000"], ["grape#1#Un", "0"]])
+        self.assertIn("1 PAF sequences have length 0, in no --chrom-sizes: grape#1#Un", err)
 
     def test_a_genome_given_twice_is_not_dropped(self):
         failed, _, _ = self.mcscanx("--species", "vv=cacao")
