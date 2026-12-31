@@ -53,6 +53,7 @@ and bedLocations have to list, in that order.
 """
 import argparse
 import gzip
+import os
 import re
 import sys
 from collections import Counter, OrderedDict
@@ -87,7 +88,9 @@ def read_gff(path, biotype, with_cds, pseudogenes):
             if len(f) < 9:
                 continue
             if f[2] == 'gene' or (pseudogenes and f[2] == 'pseudogene'):
-                if biotype and f[2] == 'gene' and attr(f[8], 'gene_biotype') != biotype:
+                # gene_biotype is NCBI's spelling, biotype Ensembl's
+                if (biotype and f[2] == 'gene'
+                        and biotype not in (attr(f[8], 'gene_biotype'), attr(f[8], 'biotype'))):
                     continue
                 gid = attr(f[8], 'ID')
                 if gid:
@@ -213,7 +216,7 @@ def main(argv=None):
     p.add_argument('--anchor', required=True, help='the genome whose genes are the rows')
     p.add_argument('-o', '--out', required=True, help='the .blocks table to write')
     p.add_argument('--bed-dir', default='.', help='where each NAME.bed is written')
-    p.add_argument('--biotype', default='protein_coding', help="keep genes of this gene_biotype only; '' keeps every gene")
+    p.add_argument('--biotype', default='protein_coding', help="keep genes of this gene_biotype (NCBI) or biotype (Ensembl) only; '' keeps every gene")
     p.add_argument('--pseudogenes', action='store_true', help='also read pseudogene features, which NCBI writes outside the gene type and the --biotype filter')
     p.add_argument('--unnamed', default=r'^LOC\d+', help='a Name= matching this is an unnamed gene and joins nothing')
     p.add_argument('--keep-case', action='store_true', help='compare symbols as written instead of case-folded')
@@ -237,11 +240,15 @@ def main(argv=None):
     unnamed = re.compile(a.unnamed) if a.unnamed else None
     fold = (lambda s: s) if a.keep_case else str.upper
 
+    os.makedirs(a.bed_dir, exist_ok=True)
     columns = OrderedDict()
     for name, path in paths.items():
         genes = read_gff(path, a.biotype, a.merge_cited, a.pseudogenes)
+        if not genes:
+            wanted = f"gene of biotype {a.biotype!r}; --biotype '' keeps every gene" if a.biotype else 'gene'
+            p.error(f'{name}: {path} has no {wanted}')
         label_genes(genes)
-        with open(f'{a.bed_dir}/{name}.bed', 'w') as bed:
+        with open(os.path.join(a.bed_dir, f'{name}.bed'), 'w') as bed:
             for g in genes:
                 bed.write(f"{g['ref']}\t{g['start']}\t{g['end']}\t{g['label']}\t0\t{g['strand']}\n")
         for g in genes:

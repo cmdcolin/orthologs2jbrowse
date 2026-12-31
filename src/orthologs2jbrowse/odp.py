@@ -105,6 +105,8 @@ def main():
         if "=" not in kv:
             sys.exit(f"--chrom wants SP=FILE, got {kv!r}")
         sp, path = kv.split("=", 1)
+        if sp not in species:
+            sys.exit(f"--chrom {sp!r} is not one of the species {species}")
         chroms[sp] = read_chrom(path)
 
     lookup = None

@@ -8,11 +8,11 @@ whose annotation gives it the same id (`--key`, the gene's `ID=` by default),
 as a harmonized pan-genome annotation does, or one annotation lifted onto each
 assembly by Liftoff. Nothing is aligned: the ids are the join.
 
-A pan-gene's presence is the number of genomes carrying it. An id names one
+A pan-gene's presence is the number of genomes carrying it. It is core in
+every genome, private in one, and dispensable in between. An id names one
 locus per genome, so an id at two loci of one genome stops the run.
 
-A NAME= with no path warns and leaves that genome out. It is core in
-every genome, private in one, and dispensable in between.
+A NAME= with no path warns and leaves that genome out.
 
 Writes, beside the table:
 

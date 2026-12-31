@@ -129,10 +129,12 @@ def read_collinearity(path):
             if m:
                 blocks.append(("-" if m.group(1) == "minus" else "+", []))
             elif blocks and not line.startswith("#") and line.strip():
-                f = [x.strip() for x in line.split("\t")]
-                f = f if len(f) >= 4 else line.split()
-                if len(f) >= 4:
-                    blocks[-1][1].append((f[1], f[2], score_from_evalue(f[3])))
+                # after the `  0-  1:` label, whose padding is spaces
+                pair = line.partition(":")[2].strip()
+                f = [x.strip() for x in pair.split("\t")]
+                f = f if len(f) >= 3 else pair.split()
+                if len(f) >= 3:
+                    blocks[-1][1].append((f[0], f[1], score_from_evalue(f[2])))
     return blocks
 
 
@@ -279,7 +281,13 @@ def paf_rows(converted, genes, tags, names, refname, sizes):
         for (chrom, start, end), tag, name in zip(
                 block_sides(cross, genes), tags, names):
             chrom = refname(chrom, tag, name)
-            sides.append((f"{name}#1#{chrom}", sizes[name].get(chrom, 0),
+            # a 0 length reads as a measured one, so only a genome given no
+            # chrom.sizes at all gets it
+            if name in sizes and chrom not in sizes[name]:
+                sys.exit(f"{name}: the PAF's sequence {chrom!r} is not in its "
+                         f"--chrom-sizes, which has {', '.join(list(sizes[name])[:5])}\n"
+                         f"adjust with --chr-prefix {name}=... or --keep-chr-tag")
+            sides.append((f"{name}#1#{chrom}", sizes.get(name, {}).get(chrom, 0),
                           start - 1, end))
         (q, qlen, qs, qe), (t, tlen, ts, te) = sides
         rows.append([q, qlen, qs, qe, simple_row[5], t, tlen, ts, te, len(cross),
@@ -355,6 +363,12 @@ def main():
             sys.exit(f"{name!r} is not one of the --species names {names}")
 
     genes = read_mcscanx_gff(args.gff)
+    blocks = read_collinearity(args.collinearity)
+    paired = [g for _, pairs in blocks for g1, g2, _ in pairs for g in (g1, g2)]
+    if paired and not any(g in genes for g in paired):
+        sys.exit(f"none of the gene ids in {args.collinearity} are in "
+                 f"{', '.join(args.gff)}: the first is {paired[0]!r}, where the "
+                 f"gff has {next(iter(genes), 'no genes')!r}")
     os.makedirs(args.outdir, exist_ok=True)
     shared = {n for n in names if names.count(n) > 1}
     beds = [os.path.join(args.outdir, f"{name}.{tag}.bed" if name in shared else f"{name}.bed")
@@ -374,7 +388,6 @@ def main():
         with open(bed, "w") as fh:
             fh.writelines("\t".join(str(x) for x in r) + "\n" for r in rows)
 
-    blocks = read_collinearity(args.collinearity)
     written = list(beds)
     trailer = ""
     if len(names) > 2:
@@ -405,15 +418,18 @@ def main():
         written += [f"{stem}.anchors", f"{stem}.anchors.simple"]
         if args.paf:
             sizes = {n: read_sizes(f) for n, f in chrom_sizes.items()}
+            unsized = [n for n in dict.fromkeys(names) if n not in sizes]
+            if unsized:
+                trailer = (f"\nno --chrom-sizes for {', '.join(unsized)}, so the "
+                           f"PAF gives its sequence lengths as 0")
 
             def refname(chrom, tag, name):
                 return prefixes.get(name, "") + (
                     chrom if args.keep_chr_tag else chrom[len(tag):])
 
+            rows = paf_rows(converted, genes, tags, names, refname, sizes)
             with open(args.paf, "w") as fh:
-                fh.writelines("\t".join(map(str, r)) + "\n" for r in paf_rows(
-                    converted, genes, tags, names, refname,
-                    {n: sizes.get(n, {}) for n in names}))
+                fh.writelines("\t".join(map(str, r)) + "\n" for r in rows)
             written.append(args.paf)
         summary = (f"{counts['kept']} blocks kept, {counts['skipped']} blocks "
                    f"not joining {' and '.join(dict.fromkeys(names))} skipped")

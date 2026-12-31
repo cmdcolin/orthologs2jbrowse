@@ -154,14 +154,18 @@ def paint_columns(row, groups):
 def column_names(header, assemblies):
     """The genome per column. OrthoFinder names a column after the proteome file
     it read, so `rice.pep` and `rice.pep.fa` both mean rice; the extensions come
-    off and --assembly renames what is left."""
+    off and --assembly renames what is left. Columns that would come out alike,
+    as `B73.v4` and `B73.v5` do, keep the name the file gives them."""
+    raws = [raw.strip() for raw in header]
     out = []
-    for raw in header:
-        name = raw.strip()
+    for name in raws:
         while os.path.splitext(name)[1]:
             name = os.path.splitext(name)[0]
-        out.append(assemblies.get(raw.strip(), assemblies.get(name, name)))
-    return out
+        out.append(name)
+    out = [assemblies.get(raw, assemblies.get(name, name))
+           for raw, name in zip(raws, out)]
+    return [raw if out.count(name) > 1 and raw not in assemblies else name
+            for raw, name in zip(raws, out)]
 
 
 def cell_genes(cell, known, max_copies):
@@ -292,6 +296,8 @@ def main():
             if name not in known:
                 sys.exit(f"--assembly {name!r} is not one of the columns {sorted(known)}")
         file_columns = column_names(header, assemblies)
+        if len(set(file_columns)) < len(file_columns):
+            sys.exit(f"two columns have one assembly name: {file_columns}")
         for name in bed_files:
             if name not in file_columns:
                 sys.exit(f"--bed {name!r} is not one of the columns {file_columns}")

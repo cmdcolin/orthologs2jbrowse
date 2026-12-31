@@ -14,6 +14,7 @@ Each pair is aligned as PROTEIN and then back-translated to codons, which is
 what keeps the alignment in frame - a nucleotide aligner is free to open a
 one-base gap and shift every codon after it. A pair whose CDS is not a clean
 multiple of three, or holds an internal stop, is skipped rather than guessed at.
+A codon with an ambiguous base is left out of the count, and its pair is kept.
 
 **A ratio is only as good as the number of substitutions under it.** Sorting a
 whole-genome table by dN/dS and reading off the top returns the pairs with
@@ -132,8 +133,8 @@ def read_cds(path, key="gene", strip_version=False):
                 seq = []
             else:
                 # a CDS cut from a soft-masked genome is lowercase in its
-                # repeats, and the NG86 codon table knows uppercase alone
-                seq.append(line.strip().upper())
+                # repeats, and the NG86 codon table knows uppercase DNA alone
+                seq.append(line.strip().upper().replace("U", "T"))
     flush()
     return best
 
@@ -159,9 +160,10 @@ def codon_align(cds_a, cds_b, aligner):
                 chunks.append(cds[pos * 3:pos * 3 + 3])
                 pos += 1
         out[row] = "".join(chunks)
-    # a gap column in both rows contributes nothing and NG86 counts it as a site
+    # a gap or an ambiguous base (N) on either side leaves a codon NG86 cannot
+    # count, so that column goes and the rest of the pair is still measured
     keep = [i for i in range(0, len(out[0]), 3)
-            if out[0][i:i + 3] != "---" and out[1][i:i + 3] != "---"]
+            if set(out[0][i:i + 3] + out[1][i:i + 3]) <= set("ACGT")]
     if not keep:
         return None
     return ("".join(out[0][i:i + 3] for i in keep),
@@ -247,10 +249,7 @@ def measure(pair):
         return pair, "too_short"
     codons_a = [aligned[0][i:i + 3] for i in range(0, len(aligned[0]), 3)]
     codons_b = [aligned[1][i:i + 3] for i in range(0, len(aligned[1]), 3)]
-    try:
-        result = ng86(codons_a, codons_b)
-    except Exception:
-        return pair, "unusable"
+    result = ng86(codons_a, codons_b)
     if result is None:
         return pair, "unusable"
     dn, ds, syn_sites, non_sites, syn_diff, non_diff = result
@@ -341,8 +340,8 @@ def main():
     counts = {"written": 0, "no_cds": 0, "unusable": 0, "too_short": 0,
               "identical": 0, "no_synonymous": 0, "too_few_synonymous": 0,
               "saturated": 0}
-    # every written dS, for the quartiles the report ends on: the domain
-    # `--min-ds` is set against, and it is only knowable after a run
+    # every written dS, for the quartiles the report ends on: what `--max-ds`
+    # is set against, and it is only knowable after a run
     written_ds = []
     with open(args.out, "w") as out:
         for (a, b), result in measured(read_pairs(args.pairs), args.jobs):
