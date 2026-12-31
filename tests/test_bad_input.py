@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from orthologs2jbrowse import mcscanx, odp, orthofinder, symbols
+from orthologs2jbrowse import compara, mcscanx, odp, orthofinder, symbols
 
 try:
     from orthologs2jbrowse import kaks
@@ -132,6 +132,31 @@ class BadInput(unittest.TestCase):
         self.assertIn("no --chrom-sizes for peach", err)
         row = self.read("o.paf")[0].split("\t")
         self.assertEqual((row[1], row[6]), ("5000", "0"))
+
+    def test_a_genome_given_twice_is_not_dropped(self):
+        failed, _, _ = self.mcscanx("--species", "vv=cacao")
+        self.assertIn("--species is given twice", failed)
+
+        a = self.gff3("a.gff3", "ID=1;Name=ABC;biotype=protein_coding")
+        failed, _, err = self.run_main(
+            symbols, "--anchor", "a", "-o", self.path("o.blocks"),
+            "--bed-dir", self.dir, f"a={a}", f"b={a}", f"b={a}")
+        self.assertEqual(failed, "2")
+        self.assertIn("b= is given twice", err)
+
+    def test_compara_stops_on_a_species_the_file_lacks(self):
+        row = dict.fromkeys(compara.NEEDED, "NULL")
+        row.update(gene_stable_id="E1", species="homo_sapiens",
+                   homology_type="ortholog_one2one", homology_gene_stable_id="M1",
+                   homology_species="mus_musculus")
+        table = self.write("c.tsv", "\t".join(row) + "\n" + "\t".join(row.values()) + "\n")
+        argv = [table, "--reference", "homo_sapiens=human", "--species",
+                "mus_musculus=mouse", "--outdir", self.path("out")]
+        failed, _, _ = self.run_main(compara, *argv, "--species", "ratus_norvegicus=rat")
+        self.assertIn("no homo_sapiens homology with ratus_norvegicus", failed)
+        self.assertEqual(os.listdir(self.path("out")), [])
+        self.assertIsNone(self.run_main(compara, *argv)[0])
+        self.assertEqual(os.listdir(self.path("out")), ["human.mouse.blocks"])
 
     @unittest.skipIf(kaks is None, "kaks needs Biopython")
     def test_kaks_leaves_out_an_ambiguous_codon_and_keeps_the_pair(self):

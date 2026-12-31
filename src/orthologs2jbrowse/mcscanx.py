@@ -80,7 +80,10 @@ def parse_kv(values, what):
     for v in values:
         if "=" not in v:
             sys.exit(f"--{what} wants TAG=VALUE, got {v!r}")
-    return dict(v.split("=", 1) for v in values)
+    pairs = dict(v.split("=", 1) for v in values)
+    if len(pairs) < len(values):
+        sys.exit(f"--{what} is given twice for one TAG: {' '.join(values)}")
+    return pairs
 
 
 def read_mcscanx_gff(paths):

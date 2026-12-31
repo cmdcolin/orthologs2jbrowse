@@ -84,7 +84,10 @@ def parse_kv(values, what):
     for v in values:
         if "=" not in v:
             sys.exit(f"--{what} wants KEY=VALUE, got {v!r}")
-    return dict(v.split("=", 1) for v in values)
+    pairs = dict(v.split("=", 1) for v in values)
+    if len(pairs) < len(values):
+        sys.exit(f"--{what} is given twice for one KEY: {' '.join(values)}")
+    return pairs
 
 
 def read_bed_names(path):
@@ -165,6 +168,7 @@ def main():
     seen = {n: set() for n in names}
     placed = {n: set() for n in names}
     counts = {"rows": 0, "kept": 0, "unresolved": 0}
+    absent = set(others)
     with opener(args.homologies) as fh:
         header = fh.readline().rstrip("\n").split("\t")
         index = {}
@@ -180,6 +184,7 @@ def main():
             counts["rows"] += 1
             if f[index["species"]] != ref_compara:
                 continue
+            absent.discard(f[index["homology_species"]])
             other = others.get(f[index["homology_species"]])
             if other is None or f[index["homology_type"]] not in keep_types:
                 continue
@@ -253,6 +258,11 @@ def main():
         sys.exit(f"no rows matched: reference species {ref_compara!r}, "
                  f"homology types {sorted(keep_types)}, partners "
                  f"{sorted(others)}. Check those against the file's own values.")
+
+    if absent:
+        sys.exit(f"{args.homologies} has no {ref_compara} homology with "
+                 f"{', '.join(sorted(absent))}; check --species against its "
+                 f"homology_species column")
 
     # `rows` is filled before --max-copies runs, so the guard above passes and
     # the filter can still leave a table with nothing in it. A zero-byte .blocks

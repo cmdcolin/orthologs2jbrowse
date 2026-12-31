@@ -233,6 +233,8 @@ def main(argv=None):
         name, _, path = spec.partition('=')
         if not path:
             p.error(f'{spec}: expected NAME=GFF3')
+        if name in paths:
+            p.error(f'{name}= is given twice')
         paths[name] = path
     if a.anchor not in paths:
         p.error(f'--anchor {a.anchor} is not one of the genomes given')

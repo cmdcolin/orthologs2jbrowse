@@ -92,7 +92,10 @@ def parse_kv(values, what):
     for v in values:
         if "=" not in v:
             sys.exit(f"--{what} wants KEY=VALUE, got {v!r}")
-    return dict(v.split("=", 1) for v in values)
+    pairs = dict(v.split("=", 1) for v in values)
+    if len(pairs) < len(values):
+        sys.exit(f"--{what} is given twice for one KEY: {' '.join(values)}")
+    return pairs
 
 
 ORTHOFINDER_UNSAFE = re.compile(r"""[\s\x00-\x1f\x7f-\x9f:;(),\[\]='"]""")
